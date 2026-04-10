@@ -1,0 +1,50 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the platform, either a customer or a service provider.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The Firebase Auth UID." },
+        "name": { "type": "string", "description": "The user's full name." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "role": { "type": "string", "enum": ["customer", "provider"], "description": "The user's role." },
+        "photoURL": { "type": "string", "description": "URL to the user's profile picture." },
+        "bio": { "type": "string", "description": "A short bio for providers." },
+        "services": { "type": "array", "items": { "type": "string" }, "description": "List of services offered by a provider." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the user account was created." }
+      },
+      "required": ["uid", "name", "email", "role"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "A service request or job.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The job ID." },
+        "customerId": { "type": "string", "description": "The UID of the customer who requested the job." },
+        "providerId": { "type": "string", "description": "The UID of the provider assigned to the job (optional initially)." },
+        "title": { "type": "string", "description": "A brief title for the job." },
+        "description": { "type": "string", "description": "Detailed description of the work needed." },
+        "serviceType": { "type": "string", "enum": ["plumbing", "electrical", "contracting", "painting", "cleaning", "other"], "description": "The type of service required." },
+        "status": { "type": "string", "enum": ["pending", "assigned", "in-progress", "completed", "cancelled"], "description": "Current status of the job." },
+        "scheduledDate": { "type": "string", "format": "date-time", "description": "When the job is scheduled to occur." },
+        "isRecurring": { "type": "boolean", "description": "Whether this is a recurring job." },
+        "recurrenceInterval": { "type": "string", "enum": ["none", "weekly", "bi-weekly", "monthly"], "description": "How often the job recurs." },
+        "address": { "type": "string", "description": "The location where the service is needed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the job was created." }
+      },
+      "required": ["customerId", "title", "serviceType", "status", "scheduledDate", "isRecurring"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile data."
+    },
+    "/jobs/{jobId}": {
+      "schema": "Job",
+      "description": "Job/service request data."
+    }
+  }
+}
