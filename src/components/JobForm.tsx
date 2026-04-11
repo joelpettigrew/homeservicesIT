@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { format } from 'date-fns';
 import { CalendarIcon, Loader2, Wrench } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { handleFirestoreError, OperationType } from '../lib/firestore-errors';
+import { handleFirestoreError, OperationType } from '../firebase';
 
 interface JobFormProps {
   user: FirebaseUser;

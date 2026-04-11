@@ -43,14 +43,14 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
-    }
-
     function isAdmin() {
       return isAuthenticated() &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'site_admin'] ||
          (request.auth.token.email == "pettigrewjoel@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isOwner(ownerId) {
+      return isAuthenticated() && request.auth.uid == ownerId;
     }
 
     function isValidEmail(email) {
@@ -58,60 +58,78 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // Domain Validators
-    // ===============================================================
-
-    function isValidUser(data) {
-      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt']) &&
-             data.uid == request.auth.uid &&
-             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
-             isValidEmail(data.email) &&
-             data.role in ['customer', 'provider'] &&
-             data.createdAt is timestamp;
-    }
-
-    function isValidJob(data) {
-      return data.keys().hasAll(['customerId', 'title', 'description', 'serviceType', 'status', 'scheduledDate', 'isRecurring', 'recurrenceInterval', 'address', 'createdAt']) &&
-             data.customerId is string &&
-             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
-             data.description is string && data.description.size() < 2000 &&
-             data.serviceType in ['plumbing', 'electrical', 'contracting', 'painting', 'cleaning', 'other'] &&
-             data.status in ['pending', 'assigned', 'in-progress', 'completed', 'cancelled'] &&
-             data.scheduledDate is timestamp &&
-             data.isRecurring is bool &&
-             data.recurrenceInterval in ['none', 'weekly', 'bi-weekly', 'monthly'] &&
-             data.address is string && data.address.size() > 0 && data.address.size() < 500 &&
-             data.createdAt is timestamp;
-    }
-
-    // ===============================================================
     // Rules
     // ===============================================================
 
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if isOwner(userId) && isValidUser(request.resource.data);
-      allow update: if (isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role == resource.data.role) || isAdmin();
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId) || isAdmin();
       allow delete: if isAdmin();
     }
 
+    match /customers/{customerId} {
+      allow read: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
     match /jobs/{jobId} {
-      allow read: if isAuthenticated() && (
-        request.auth.uid == resource.data.customerId ||
-        request.auth.uid == resource.data.providerId ||
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'provider' && resource.data.status == 'pending') ||
-        isAdmin()
-      );
-      allow create: if isAuthenticated() && isValidJob(request.resource.data) && request.resource.data.customerId == request.auth.uid;
-      allow update: if isAuthenticated() && isValidJob(request.resource.data) && (
-        (request.auth.uid == resource.data.customerId && request.resource.data.customerId == resource.data.customerId) ||
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'provider' && (
-          (resource.data.status == 'pending' && request.resource.data.status == 'assigned' && request.resource.data.providerId == request.auth.uid) ||
-          (resource.data.providerId == request.auth.uid)
-        )) ||
-        isAdmin()
-      );
-      allow delete: if isAdmin() || (isAuthenticated() && request.auth.uid == resource.data.customerId && resource.data.status == 'pending');
+      allow read: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /calendar-jobs/{jobId} {
+      allow read: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if true; // Public can get a specific invoice
+      allow list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if (isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin())) || 
+                      (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidAt', 'paymentMethod']));
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /activity/{activityId} {
+      allow read: if isAdmin();
+      allow create: if true; // Allow logging from anywhere
+    }
+
+    match /crews/{crewId} {
+      allow read: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /mileageLogs/{logId} {
+      allow read: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /photos/{photoId} {
+      allow read: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /geocodes/{id} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /routes/{id} {
+      allow read, write: if isAuthenticated();
     }
   }
 }
